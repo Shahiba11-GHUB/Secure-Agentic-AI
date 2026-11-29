@@ -333,7 +333,7 @@ HTML_PAGE = """<!DOCTYPE html>
         <p>A <strong>heuristic</strong> <code>h(n)</code> is a smart guess of how much cost is still left to finish the investigation. Only <strong>Greedy</strong> and <strong>A*</strong> use it (BFS and UCS ignore this dropdown).</p>
         <ul>
           <li><strong><code>h-max (Admissible)</code>:</strong> Estimates the remaining cost using the most expensive missing piece of evidence (never overestimates the true remaining cost). Because it never overestimates, <strong>A* is guaranteed to find the optimal plan</strong> while expanding fewer nodes than UCS (~35% fewer overall and ~50% fewer on complex scenarios).</li>
-          <li><strong>Why A* took longer than UCS in wall-clock time:</strong> Even though A* (<code>h-max</code>) expanded fewer nodes than UCS, recalculating the <code>h-max</code> relaxation loop for queued states added CPU overhead, making A* slower in milliseconds (~1.00 ms vs. UCS's ~0.50 ms) on these small graphs.</li>
+          <li><strong>Why A* took longer than UCS in wall-clock time:</strong> Even though A* (<code>h-max</code>) expanded fewer nodes than UCS, recalculating the <code>h-max</code> relaxation loop for queued states added CPU overhead, making A* slower in wall-clock time on these small graphs (exact timings vary across runs and hardware).</li>
           <li><strong><code>h = 0 (Baseline)</code>:</strong> Turns off heuristic guidance (always guesses 0 remaining cost). With <code>h = 0</code>, A* behaves identically to UCS (same nodes expanded, same cost), which lets you verify how many node expansions <code>h-max</code> saves.</li>
         </ul>
       </div>

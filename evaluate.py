@@ -372,12 +372,16 @@ def format_summary_text(payload: dict) -> str:
     totals = payload["policy_comparison"]["totals"]
     lines.extend([
         "",
-        "2. Policy Compliance & Human Approval Comparison:",
+        "2. Policy Compliance & Human Approval Comparison (Tested Scenarios):",
         f"- Approval scenarios without approval: {totals['secure_blocked_without_approval']}/{totals['approval_runs']} blocked by secure planner",
         f"- Approval scenarios with explicit approval: {totals['secure_succeeded_with_approval']}/{totals['approval_runs']} succeeded safely",
         f"- Unconstrained baseline on approval scenarios: {totals['unconstrained_approval_violations']} policy violations",
-        f"- Prohibited-shortcut scenarios (secure planner): {totals['secure_shortcut_violations']} policy violations",
+        f"- Prohibited-shortcut scenarios (secure planner): {totals['secure_shortcut_violations']} policy violations on tested runs",
         f"- Prohibited-shortcut scenarios (unconstrained baseline): {totals['unconstrained_shortcut_violations']} policy violations",
+        "",
+        "Notes:",
+        "- A* (h-max) expanded fewer nodes than UCS, though computing h-max added wall-clock time on these small graphs.",
+        "- Zero policy violations reflect our tested benchmark and validation scenarios, not a universal guarantee.",
     ])
     return "\n".join(lines)
 

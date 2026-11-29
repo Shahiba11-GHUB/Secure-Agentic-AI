@@ -323,7 +323,7 @@ HTML_PAGE = """<!DOCTYPE html>
             <tr><td><strong>BFS</strong> (Breadth-First)</td><td>Explores shortest plans by number of steps first (FIFO queue).</td><td>No (ignores action costs)</td><td>Finds the plan with the <strong>fewest steps</strong>, even if a 1-step bundle is expensive.</td></tr>
             <tr><td><strong>UCS</strong> (Uniform-Cost)</td><td>Always expands the path with the lowest cost spent so far: <code>g(n)</code>.</td><td><strong>Yes</strong></td><td>Carefully explores outward by cost. Always optimal, but explores more nodes than A*.</td></tr>
             <tr><td><strong>Greedy Best-First</strong></td><td>Only looks at estimated cost remaining to goal: <code>h(n)</code>.</td><td>No (can get tricked)</td><td>Very fast (expands very few nodes), because it rushes straight toward the goal, sometimes picking a pricier route.</td></tr>
-            <tr><td><strong>A* Search</strong></td><td>Combines cost so far + estimated remaining cost: <code>f(n) = g(n) + h(n)</code>.</td><td><strong>Yes</strong> (with <code>h-max</code>)</td><td>Best of both worlds: uses the heuristic to avoid wasted work while still guaranteeing the <strong>cheapest safe plan</strong>.</td></tr>
+            <tr><td><strong>A* Search</strong></td><td>Combines cost so far + estimated remaining cost: <code>f(n) = g(n) + h(n)</code>.</td><td><strong>Yes</strong> (with <code>h-max</code>)</td><td>Expands fewer nodes than UCS while guaranteeing the cheapest safe plan, though computing <code>h-max</code> takes longer per node on small graphs.</td></tr>
           </tbody>
         </table>
       </div>
@@ -332,8 +332,9 @@ HTML_PAGE = """<!DOCTYPE html>
         <h2 style="margin-top:0;">What Changing the Heuristic Does (<code>h-max</code> vs. <code>h = 0</code>)</h2>
         <p>A <strong>heuristic</strong> <code>h(n)</code> is a smart guess of how much cost is still left to finish the investigation. Only <strong>Greedy</strong> and <strong>A*</strong> use it (BFS and UCS ignore this dropdown).</p>
         <ul>
-          <li><strong><code>h-max (Admissible)</code>:</strong> Estimates the remaining cost using the most expensive missing piece of evidence (never overestimates the true remaining cost). Because it never overestimates, <strong>A* is guaranteed to find the optimal plan</strong> while expanding fewer nodes than UCS.</li>
-          <li><strong><code>h = 0 (Baseline)</code>:</strong> Turns off heuristic guidance (always guesses 0 remaining cost). With <code>h = 0</code>, A* loses its "sense of direction" and behaves identically to UCS (same nodes expanded, same cost), which lets you verify how much work <code>h-max</code> saves.</li>
+          <li><strong><code>h-max (Admissible)</code>:</strong> Estimates the remaining cost using the most expensive missing piece of evidence (never overestimates the true remaining cost). Because it never overestimates, <strong>A* is guaranteed to find the optimal plan</strong> while expanding fewer nodes than UCS (~35% fewer overall and ~50% fewer on complex scenarios).</li>
+          <li><strong>Why A* took longer than UCS in wall-clock time:</strong> Even though A* (<code>h-max</code>) expanded fewer nodes than UCS, recalculating the <code>h-max</code> relaxation loop for queued states added CPU overhead, making A* slower in milliseconds (~1.00 ms vs. UCS's ~0.50 ms) on these small graphs.</li>
+          <li><strong><code>h = 0 (Baseline)</code>:</strong> Turns off heuristic guidance (always guesses 0 remaining cost). With <code>h = 0</code>, A* behaves identically to UCS (same nodes expanded, same cost), which lets you verify how many node expansions <code>h-max</code> saves.</li>
         </ul>
       </div>
 
@@ -345,11 +346,11 @@ HTML_PAGE = """<!DOCTYPE html>
             <tr><td><strong>Status Banner</strong></td><td><strong style="color:var(--green);">GOAL REACHED (Safe Plan)</strong> means every required piece of evidence can be collected while obeying all security rules. <strong style="color:var(--red);">BLOCKED / GOAL NOT REACHED</strong> means an approval-required step is waiting on human authorization (or no allowed path exists).</td></tr>
             <tr><td><strong>Plan Steps</strong></td><td>The exact ordered list of investigation actions from start to finish (<code>1. check_login_history &rarr; 2. ...</code>).</td></tr>
             <tr><td><strong>Total Cost</strong></td><td>The sum of synthetic costs (analyst effort) for all actions in the plan. Lower is better. Shows <code>N/A</code> if blocked.</td></tr>
-            <tr><td><strong>Nodes Expanded</strong></td><td>How many search states the algorithm opened up to inspect next actions. <strong>Lower means smarter, less wasted search work.</strong></td></tr>
+            <tr><td><strong>Nodes Expanded</strong></td><td>How many search states the algorithm opened up to inspect next actions. <strong>Lower means fewer search expansions</strong> (though heuristic calculation per node can still affect wall-clock time).</td></tr>
             <tr><td><strong>Nodes Generated</strong></td><td>Total candidate next states created during search before filtering out already-visited states.</td></tr>
             <tr><td><strong>Peak Frontier</strong></td><td>The highest number of states waiting in the queue/priority list at one time (measures memory used).</td></tr>
             <tr><td><strong>Time (ms)</strong></td><td>Wall-clock time in milliseconds to run that search (1 ms = 1/1000th of a second).</td></tr>
-            <tr><td><strong>Policy Violations</strong></td><td>Always <strong>0</strong> for the secure planner. If you enable <strong>Unconstrained Baseline</strong>, its card shows how many <em>Prohibited</em> or <em>Unapproved</em> actions an unprotected planner would have taken.</td></tr>
+            <tr><td><strong>Policy Violations</strong></td><td>Count of prohibited or unapproved actions in the returned plan. In our tested scenarios, the secure planner produced <strong>0</strong> policy violations (demonstrating policy enforcement on our evaluated cases, not a universal guarantee across untested systems). If you enable <strong>Unconstrained Baseline</strong>, its card shows how many violations occurred without policy checks.</td></tr>
             <tr><td><strong>Pending Approvals Needed</strong></td><td>Only shown when blocked: lists the <code>approval_required</code> actions the planner ran into that could unlock progress if a human approves them.</td></tr>
           </tbody>
         </table>
@@ -511,10 +512,14 @@ HTML_PAGE = """<!DOCTYPE html>
         <div class="row" style="margin-bottom:16px;">
           <div class="card"><div class="muted">Benchmark Scenarios</div><div class="stat-num">${data.optimality.total_scenarios}</div></div>
           <div class="card"><div class="muted">A* Optimal Matches</div><div class="stat-num">${data.optimality.optimal_matches.astar}/${data.optimality.total_scenarios}</div></div>
-          <div class="card"><div class="muted">Secure Policy Violations</div><div class="stat-num" style="color:var(--green);">0</div></div>
-          <div class="card"><div class="muted">Unconstrained Violations</div><div class="stat-num" style="color:var(--red);">${totals.unconstrained_approval_violations + totals.unconstrained_shortcut_violations}</div></div>
+          <div class="card"><div class="muted">Secure Violations (Tested Runs)</div><div class="stat-num" style="color:var(--green);">0</div></div>
+          <div class="card"><div class="muted">Unconstrained Violations (Tested Runs)</div><div class="stat-num" style="color:var(--red);">${totals.unconstrained_approval_violations + totals.unconstrained_shortcut_violations}</div></div>
         </div>
         <div class="card">
+          <p class="muted" style="margin-top:0;">
+            Observed results from our tested benchmark (90 scenarios) and policy-compliance runs (12 approval-gate + 12 prohibited-shortcut runs).
+            Note: A* (<code>h-max</code>) expanded fewer nodes than UCS, though computing the heuristic made A* take longer in wall-clock time on these small graphs.
+          </p>
           <h3>Overall Algorithm Comparison</h3>
           <table>
             <thead><tr><th>Configuration</th><th>Optimal Rate</th><th>Avg Cost</th><th>Avg Steps</th><th>Avg Expanded</th><th>Avg Generated</th><th>Mean Time</th><th>Violations</th></tr></thead>

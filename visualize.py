@@ -76,7 +76,7 @@ def draw_grouped_bar_chart(
     group_count = max(len(groups), 1)
     series_count = max(len(series), 1)
     group_w = plot_w / group_count
-    inner_w = group_w * 0.72
+    inner_w = min(group_w * 0.72, series_count * 110.0)
     bar_w = inner_w / series_count
 
     for g_idx, group_name in enumerate(groups):
@@ -123,8 +123,12 @@ def _lookup_complexity(summary_by_complexity: list[dict], metric: str) -> list[t
 
 
 def build_charts(payload: dict, charts_dir: Path) -> list[Path]:
-    """Generate 5 SVG comparison charts in results/charts/."""
+    """Generate 7 SVG comparison charts in results/charts/."""
     charts_dir.mkdir(parents=True, exist_ok=True)
+    stale_combined = charts_dir / "heuristic_comparison.svg"
+    if stale_combined.exists():
+        stale_combined.unlink()
+
     comp_summary = payload["summary_by_complexity"]
     overall = {row["config"]: row for row in payload["summary_by_config"]}
     opt_rate = payload["optimality"]["optimal_rate"]
@@ -135,7 +139,7 @@ def build_charts(payload: dict, charts_dir: Path) -> list[Path]:
             "nodes_expanded_by_complexity.svg",
             draw_grouped_bar_chart(
                 title="Nodes Expanded by Scenario Complexity",
-                subtitle="Average search nodes expanded across 90 benchmark scenarios (lower is faster search)",
+                subtitle="Average search nodes expanded across 90 benchmark scenarios (lower means less search work)",
                 y_label="Avg Nodes Expanded",
                 groups=["Simple", "Medium", "Complex"],
                 series=_lookup_complexity(comp_summary, "avg_nodes_expanded"),
@@ -157,7 +161,7 @@ def build_charts(payload: dict, charts_dir: Path) -> list[Path]:
             "execution_time_by_complexity.svg",
             draw_grouped_bar_chart(
                 title="Execution Time by Scenario Complexity",
-                subtitle=f"Mean search time in milliseconds ({payload['environment']['repeats']} repeats per scenario)",
+                subtitle=f"Mean search time in ms ({payload['environment']['repeats']} repeats); A* takes longer due to h-max computation",
                 y_label="Mean Time (ms)",
                 groups=["Simple", "Medium", "Complex"],
                 series=_lookup_complexity(comp_summary, "avg_time_ms"),
@@ -165,53 +169,59 @@ def build_charts(payload: dict, charts_dir: Path) -> list[Path]:
             ),
         ),
         (
-            "heuristic_comparison.svg",
+            "heuristic_nodes_expanded.svg",
             draw_grouped_bar_chart(
-                title="A* Heuristic Quality Comparison",
-                subtitle="Admissible h-max vs. zero baseline (h=0) vs. deliberately overestimating heuristic",
-                y_label="Average Value",
-                groups=["Avg Nodes Expanded", "Avg Plan Cost", "Optimal Rate (%)"],
+                title="A* Heuristic Quality: Average Nodes Expanded",
+                subtitle="Admissible h-max expands fewer nodes than h=0 (UCS); overestimating expands fewest but loses optimality",
+                y_label="Avg Nodes Expanded",
+                groups=["90 Benchmark Scenarios"],
                 series=[
-                    (
-                        "A* (h-max)",
-                        "#54A24B",
-                        [
-                            overall["astar"]["avg_nodes_expanded"],
-                            overall["astar"]["avg_cost"],
-                            opt_rate["astar"] * 100.0,
-                        ],
-                    ),
-                    (
-                        "A* (h=0)",
-                        "#4C78A8",
-                        [
-                            overall["astar_zero"]["avg_nodes_expanded"],
-                            overall["astar_zero"]["avg_cost"],
-                            opt_rate["astar_zero"] * 100.0,
-                        ],
-                    ),
-                    (
-                        "A* (overestimate)",
-                        "#E45756",
-                        [
-                            overall["astar_over"]["avg_nodes_expanded"],
-                            overall["astar_over"]["avg_cost"],
-                            opt_rate["astar_over"] * 100.0,
-                        ],
-                    ),
+                    ("A* (h-max)", "#54A24B", [overall["astar"]["avg_nodes_expanded"]]),
+                    ("A* (h=0)", "#4C78A8", [overall["astar_zero"]["avg_nodes_expanded"]]),
+                    ("A* (overestimate)", "#E45756", [overall["astar_over"]["avg_nodes_expanded"]]),
                 ],
-                value_format="{:.1f}",
+                value_format="{:.2f}",
+            ),
+        ),
+        (
+            "heuristic_plan_cost.svg",
+            draw_grouped_bar_chart(
+                title="A* Heuristic Quality: Average Plan Cost",
+                subtitle="h-max and h=0 guarantee minimum cost; overestimating heuristic returns costlier plans",
+                y_label="Avg Plan Cost",
+                groups=["90 Benchmark Scenarios"],
+                series=[
+                    ("A* (h-max)", "#54A24B", [overall["astar"]["avg_cost"]]),
+                    ("A* (h=0)", "#4C78A8", [overall["astar_zero"]["avg_cost"]]),
+                    ("A* (overestimate)", "#E45756", [overall["astar_over"]["avg_cost"]]),
+                ],
+                value_format="{:.2f}",
+            ),
+        ),
+        (
+            "heuristic_optimal_rate.svg",
+            draw_grouped_bar_chart(
+                title="A* Heuristic Quality: Optimal Plan Rate (%)",
+                subtitle="Percentage of 90 benchmark scenarios matching UCS optimal cost",
+                y_label="Optimal Rate (%)",
+                groups=["90 Benchmark Scenarios"],
+                series=[
+                    ("A* (h-max)", "#54A24B", [opt_rate["astar"] * 100.0]),
+                    ("A* (h=0)", "#4C78A8", [opt_rate["astar_zero"] * 100.0]),
+                    ("A* (overestimate)", "#E45756", [opt_rate["astar_over"] * 100.0]),
+                ],
+                value_format="{:.1f}%",
             ),
         ),
         (
             "policy_compliance.svg",
             draw_grouped_bar_chart(
                 title="Policy Compliance: Secure Planner vs. Unconstrained Baseline",
-                subtitle="Count of policy violations across approval-gate and prohibited-shortcut tests",
+                subtitle="Observed violations across our 12 approval-gate and 12 prohibited-shortcut test runs",
                 y_label="Total Violations",
                 groups=["Approval-Gate Runs (12)", "Prohibited-Shortcut Runs (12)"],
                 series=[
-                    ("Secure Planner (Ours)", "#54A24B", [0.0, float(policy_totals["secure_shortcut_violations"])]),
+                    ("Secure Planner (Tested Runs)", "#54A24B", [0.0, float(policy_totals["secure_shortcut_violations"])]),
                     (
                         "Unconstrained Baseline",
                         "#E45756",
@@ -286,9 +296,10 @@ def build_html_report(payload: dict, report_path: Path, chart_paths: list[Path])
     <div class="grid">
       <div class="stat"><div>Benchmark Scenarios</div><div class="num">{payload['optimality']['total_scenarios']}</div></div>
       <div class="stat"><div>Total Configurations</div><div class="num">{len(payload['summary_by_config'])}</div></div>
-      <div class="stat"><div>Secure Planner Violations</div><div class="num" style="color:#15803d;">0</div></div>
-      <div class="stat"><div>Unconstrained Violations</div><div class="num" style="color:#b91c1c;">{totals['unconstrained_approval_violations'] + totals['unconstrained_shortcut_violations']}</div></div>
+      <div class="stat"><div>Secure Violations (Tested Runs)</div><div class="num" style="color:#15803d;">0</div></div>
+      <div class="stat"><div>Unconstrained Violations (Tested Runs)</div><div class="num" style="color:#b91c1c;">{totals['unconstrained_approval_violations'] + totals['unconstrained_shortcut_violations']}</div></div>
     </div>
+    <p class="muted">Observed results across our 90 benchmark scenarios, 12 approval-gate runs, and 12 prohibited-shortcut runs. Note: A* (h-max) expanded fewer nodes than UCS, though computing the h-max heuristic increased wall-clock time on these small graphs.</p>
 
     <div class="card">
       <h2>Algorithm Comparison Summary (90 Benchmark Scenarios)</h2>

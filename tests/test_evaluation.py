@@ -61,10 +61,14 @@ class EvaluationAndVisualizationTests(unittest.TestCase):
             self.assertTrue((out_dir / "summary_report.txt").exists())
 
             files = generate_all_visualizations(payload, out_dir)
-            self.assertEqual(len(files), 6)
+            self.assertEqual(len(files), 8)
             for path in files:
                 self.assertTrue(path.exists())
                 self.assertGreater(path.stat().st_size, 100)
+            self.assertTrue((out_dir / "charts" / "heuristic_nodes_expanded.svg").exists())
+            self.assertTrue((out_dir / "charts" / "heuristic_plan_cost.svg").exists())
+            self.assertTrue((out_dir / "charts" / "heuristic_optimal_rate.svg").exists())
+            self.assertFalse((out_dir / "charts" / "heuristic_comparison.svg").exists())
 
 
 class DashboardTests(unittest.TestCase):
